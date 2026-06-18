@@ -1,0 +1,54 @@
+# Optional full-stack deployment (API + MySQL) for Dokploy's "Docker Compose" app type.
+# If you instead create a managed MySQL database in Dokploy, you can ignore this file
+# and deploy the Dockerfile directly, setting DATABASE_URL to the managed DB.
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-rental_companion}
+      MYSQL_USER: ${MYSQL_USER:-rental}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-rentalpass}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-rootpass}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: "mysql://${MYSQL_USER:-rental}:${MYSQL_PASSWORD:-rentalpass}@db:3306/${MYSQL_DATABASE:-rental_companion}"
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-me-refresh}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-30d}
+      # Set RUN_SEED=true on the first deploy to load demo data (branch, admin, procedures).
+      RUN_SEED: ${RUN_SEED:-false}
+      # S3 / MinIO media storage (leave blank to disable remote uploads).
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-rental-evidence}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
+      SMTP_URL: ${SMTP_URL:-}
+    ports:
+      - "4000:4000"
+
+volumes:
+  db_data:

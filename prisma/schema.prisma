@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum InspectionType {
+  COLLECTION
+  RETURN
+}
+
+enum MediaKind {
+  PHOTO
+  VIDEO
+}
+
+enum AdPlacement {
+  HOME
+  EVIDENCE
+  WHAT_TO_DO
+  RETURN
+}
+
+model Customer {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  phone         String?
+  licenceNumber String?
+  passwordHash  String
+  memberSince   DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  bookings      Booking[]
+  inspections   InspectionSession[]
+  accidents     AccidentReport[]
+  procedures    ProcedureSubmission[]
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Branch {
+  id                   String    @id @default(cuid())
+  name                 String
+  address              String
+  phone                String
+  latitude             Float
+  longitude            Float
+  openingHours         Json
+  returnInstructions   Json
+  keyDropInstructions  String    @db.Text
+  outOfHoursInstructions String  @db.Text
+  bookings             Booking[]
+}
+
+model Vehicle {
+  id           String    @id @default(cuid())
+  registration String    @unique
+  make         String
+  model        String
+  colour       String
+  year         String
+  bookings     Booking[]
+}
+
+model Booking {
+  id          String    @id @default(cuid())
+  reference   String    @unique
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  customerId  String
+  vehicle     Vehicle   @relation(fields: [vehicleId], references: [id])
+  vehicleId   String
+  branch      Branch    @relation(fields: [branchId], references: [id])
+  branchId    String
+  startDate   DateTime
+  endDate     DateTime
+  inspections InspectionSession[]
+  createdAt   DateTime  @default(now())
+}
+
+model InspectionSession {
+  id          String         @id @default(cuid())
+  type        InspectionType
+  customer    Customer?      @relation(fields: [customerId], references: [id])
+  customerId  String?
+  booking     Booking?       @relation(fields: [bookingId], references: [id])
+  bookingId   String?
+  registration String
+  bookingRef  String
+  vehicleModel String
+  colour      String?
+  year        String?
+  startedAt   DateTime
+  submittedAt DateTime?
+  media       Media[]
+  createdAt   DateTime       @default(now())
+}
+
+model Media {
+  id           String            @id @default(cuid())
+  session      InspectionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionId    String
+  kind         MediaKind
+  angle        String
+  remoteUrl    String?
+  thumbnailUrl String?
+  timestamp    DateTime
+  latitude     Float?
+  longitude    Float?
+  bookingRef   String?
+  vehicleReg   String?
+  customerId   String?
+  durationSeconds Int?
+  createdAt    DateTime          @default(now())
+}
+
+model AccidentReport {
+  id            String   @id @default(cuid())
+  reference     String   @unique
+  customer      Customer? @relation(fields: [customerId], references: [id])
+  customerId    String?
+  form          Json
+  media         Json
+  latitude      Float?
+  longitude     Float?
+  locationLabel String?
+  startedAt     DateTime
+  submittedAt   DateTime
+  createdAt     DateTime @default(now())
+}
+
+model ProcedureDefinition {
+  id        String   @id @default(cuid())
+  procId    String   @unique
+  title     String
+  subtitle  String?
+  icon      String?
+  xml       String   @db.Text
+  active    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model ProcedureSubmission {
+  id             String   @id @default(cuid())
+  procedureId    String
+  procedureTitle String
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  customerId     String?
+  vehicleReg     String?
+  bookingRef     String?
+  results        Json
+  media          Json
+  startedAt      DateTime
+  submittedAt    DateTime
+  createdAt      DateTime @default(now())
+}
+
+model AdSlot {
+  id         String      @id @default(cuid())
+  placement  AdPlacement
+  title      String
+  subtitle   String?
+  imageUrl   String?
+  ctaLabel   String?
+  targetUrl  String?
+  sponsor    String?
+  active     Boolean     @default(true)
+  startsAt   DateTime?
+  endsAt     DateTime?
+  events     AdEvent[]
+  createdAt  DateTime    @default(now())
+}
+
+model AdEvent {
+  id        String   @id @default(cuid())
+  ad        AdSlot   @relation(fields: [adId], references: [id], onDelete: Cascade)
+  adId      String
+  type      String
+  createdAt DateTime @default(now())
+}
