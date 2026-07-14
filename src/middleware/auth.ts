@@ -24,6 +24,19 @@ export function authenticate(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+/** Sets req.user when a valid Bearer token is present; continues otherwise. */
+export function optionalAuthenticate(req: Request, _res: Response, next: NextFunction) {
+  const header = req.headers.authorization;
+  if (header?.startsWith('Bearer ')) {
+    try {
+      req.user = verifyAccessToken(header.slice(7));
+    } catch {
+      /* guest submission */
+    }
+  }
+  next();
+}
+
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (req.user?.role !== 'ADMIN') {
     return res.status(403).json({ error: 'Admin access required' });

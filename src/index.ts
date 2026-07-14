@@ -11,8 +11,10 @@ import { adsRouter } from './routes/ads';
 import { authRouter } from './routes/auth';
 import { bookingsRouter } from './routes/bookings';
 import { branchesRouter } from './routes/branches';
+import { brokersRouter } from './routes/brokers';
 import { inspectionsRouter } from './routes/inspections';
 import { mediaRouter } from './routes/media';
+import { paymentsRouter } from './routes/payments';
 import { proceduresRouter } from './routes/procedures';
 import { reportsRouter } from './routes/reports';
 
@@ -26,6 +28,8 @@ app.use(morgan(env.nodeEnv === 'development' ? 'dev' : 'combined'));
 app.get('/health', (_req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 
 app.use('/auth', authRouter);
+app.use('/brokers', brokersRouter);
+app.use('/payments', paymentsRouter);
 app.use('/branches', branchesRouter);
 app.use('/bookings', bookingsRouter);
 app.use('/inspections', inspectionsRouter);

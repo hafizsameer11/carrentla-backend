@@ -222,7 +222,31 @@ async function main() {
     });
   }
 
+  await prisma.broker.upsert({
+    where: { code: '12345' },
+    create: {
+      code: '12345',
+      name: 'Test Broker Ltd',
+      emailAddress: 'agent@testbroker.com',
+      detailsEmailAddress: 'details@testbroker.com',
+      logoUrl: 'https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=640&h=160&fit=crop',
+      logoWidth: 320,
+      logoHeight: 80,
+      active: true,
+    },
+    update: {
+      name: 'Test Broker Ltd',
+      emailAddress: 'agent@testbroker.com',
+      detailsEmailAddress: 'details@testbroker.com',
+      logoUrl: 'https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=640&h=160&fit=crop',
+      logoWidth: 320,
+      logoHeight: 80,
+      active: true,
+    },
+  });
+
   console.log('Seed complete. Customer: james.mitchell@email.com / Password123!  Admin: admin@rentalcompanion.app / Admin123!');
+  console.log('Test broker code: 12345');
 }
 
 main()

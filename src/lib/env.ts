@@ -30,4 +30,11 @@ export const env = {
     publicUrl: process.env.S3_PUBLIC_URL ?? '',
   },
   smtpUrl: process.env.SMTP_URL ?? '',
+  mailFrom: process.env.MAIL_FROM ?? 'noreply@rentalcompanion.app',
+  stripe: {
+    secretKey: process.env.STRIPE_SECRET_KEY ?? '',
+    webhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',
+    submitAmountCents: Number(process.env.STRIPE_SUBMIT_AMOUNT_CENTS ?? 500),
+    currency: process.env.STRIPE_CURRENCY ?? 'eur',
+  },
 };

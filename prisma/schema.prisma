@@ -192,3 +192,17 @@ model AdEvent {
   type      String
   createdAt DateTime @default(now())
 }
+
+model Broker {
+  id                  String   @id @default(cuid())
+  code                String   @unique
+  name                String
+  emailAddress        String
+  detailsEmailAddress String?
+  logoUrl             String?
+  logoWidth           Int      @default(320)
+  logoHeight          Int      @default(80)
+  active              Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}

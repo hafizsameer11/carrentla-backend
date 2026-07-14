@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
+import { sendBrokerReportEmail } from '../lib/mail';
 import { prisma } from '../lib/prisma';
-import { asyncHandler, authenticate } from '../middleware/auth';
+import { formatInspectionReportEmail } from '../lib/reportEmail';
+import { verifyPaymentIntent } from '../lib/stripe';
+import { asyncHandler, authenticate, optionalAuthenticate } from '../middleware/auth';
 
 export const inspectionsRouter = Router();
-
-inspectionsRouter.use(authenticate);
 
 const createSchema = z.object({
   id: z.string(),
@@ -21,18 +22,31 @@ const createSchema = z.object({
   customerId: z.string().optional(),
   startedAt: z.string(),
   submittedAt: z.string().optional(),
+  brokerId: z.string().optional(),
+  paymentIntentId: z.string().optional(),
+  renterFirstName: z.string().optional(),
+  renterLastName: z.string().optional(),
+  reservationRef: z.string().optional(),
+  mediaCount: z.number().optional(),
 });
 
 inspectionsRouter.post(
   '/',
+  optionalAuthenticate,
   asyncHandler(async (req, res) => {
     const body = createSchema.parse(req.body);
+
+    if (body.paymentIntentId) {
+      const paid = await verifyPaymentIntent(body.paymentIntentId);
+      if (!paid) return res.status(402).json({ error: 'Payment not completed' });
+    }
+
     const session = await prisma.inspectionSession.upsert({
       where: { id: body.id },
       create: {
         id: body.id,
         type: body.type === 'collection' ? 'COLLECTION' : 'RETURN',
-        customerId: req.user!.sub,
+        customerId: req.user?.sub,
         registration: body.vehicle.registration,
         bookingRef: body.vehicle.bookingRef,
         vehicleModel: body.vehicle.model,
@@ -45,9 +59,35 @@ inspectionsRouter.post(
         submittedAt: body.submittedAt ? new Date(body.submittedAt) : null,
       },
     });
-    res.json(session);
+
+    if (body.brokerId && body.submittedAt) {
+      const broker = await prisma.broker.findUnique({ where: { id: body.brokerId } });
+      if (broker) {
+        const { subject, text } = formatInspectionReportEmail({
+          type: body.type,
+          reservationRef: body.reservationRef ?? body.vehicle.bookingRef,
+          renterFirstName: body.renterFirstName ?? '',
+          renterLastName: body.renterLastName ?? '',
+          registration: body.vehicle.registration,
+          vehicleModel: body.vehicle.model,
+          mediaCount: body.mediaCount ?? 0,
+          submittedAt: body.submittedAt,
+          sessionId: body.id,
+        });
+        await sendBrokerReportEmail({
+          to: broker.emailAddress,
+          cc: broker.detailsEmailAddress ?? undefined,
+          subject,
+          text,
+        });
+      }
+    }
+
+    res.json({ ...session, emailed: Boolean(body.brokerId) });
   })
 );
+
+inspectionsRouter.use(authenticate);
 
 inspectionsRouter.get(
   '/',
