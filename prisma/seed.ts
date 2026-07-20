@@ -245,8 +245,28 @@ async function main() {
     },
   });
 
+  await prisma.broker.upsert({
+    where: { code: '99999' },
+    create: {
+      code: '99999',
+      name: 'No Broker / Direct',
+      emailAddress: 'direct@rentalcompanion.app',
+      detailsEmailAddress: 'direct@rentalcompanion.app',
+      logoUrl: null,
+      logoWidth: 320,
+      logoHeight: 80,
+      active: true,
+    },
+    update: {
+      name: 'No Broker / Direct',
+      emailAddress: 'direct@rentalcompanion.app',
+      detailsEmailAddress: 'direct@rentalcompanion.app',
+      active: true,
+    },
+  });
+
   console.log('Seed complete. Customer: james.mitchell@email.com / Password123!  Admin: admin@rentalcompanion.app / Admin123!');
-  console.log('Test broker code: 12345');
+  console.log('Test broker codes: 12345 (Test Broker), 99999 (No Broker / Direct)');
 }
 
 main()
