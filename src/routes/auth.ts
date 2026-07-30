@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../lib/jwt';
 import { prisma } from '../lib/prisma';
-import { asyncHandler } from '../middleware/auth';
+import { asyncHandler, authenticate } from '../middleware/auth';
 
 export const authRouter = Router();
 
@@ -15,7 +15,14 @@ function generateOtp(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
-function publicCustomer(c: { id: string; name: string; email: string; phone: string | null; licenceNumber: string | null; memberSince: Date }) {
+function publicCustomer(c: {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  licenceNumber: string | null;
+  memberSince: Date;
+}) {
   return {
     id: c.id,
     name: c.name,
@@ -68,6 +75,50 @@ authRouter.post(
       refreshToken: signRefreshToken(payload),
       customer: publicCustomer(customer),
     });
+  })
+);
+
+authRouter.get(
+  '/me',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    if (req.user?.role !== 'CUSTOMER') return res.status(403).json({ error: 'Customer access required' });
+    const customer = await prisma.customer.findUnique({ where: { id: req.user.sub } });
+    if (!customer) return res.status(404).json({ error: 'Customer not found' });
+    res.json(publicCustomer(customer));
+  })
+);
+
+const updateProfileSchema = z.object({
+  name: z.string().min(2),
+  email: z.string().email(),
+  phone: z.string().optional().nullable(),
+  licenceNumber: z.string().optional().nullable(),
+});
+
+authRouter.put(
+  '/me',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    if (req.user?.role !== 'CUSTOMER') return res.status(403).json({ error: 'Customer access required' });
+    const body = updateProfileSchema.parse(req.body);
+    const email = body.email.trim().toLowerCase();
+
+    const existing = await prisma.customer.findUnique({ where: { email } });
+    if (existing && existing.id !== req.user.sub) {
+      return res.status(409).json({ error: 'Email already registered' });
+    }
+
+    const customer = await prisma.customer.update({
+      where: { id: req.user.sub },
+      data: {
+        name: body.name.trim(),
+        email,
+        phone: body.phone?.trim() || null,
+        licenceNumber: body.licenceNumber?.trim() || null,
+      },
+    });
+    res.json(publicCustomer(customer));
   })
 );
 

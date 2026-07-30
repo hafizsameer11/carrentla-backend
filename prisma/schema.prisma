@@ -30,19 +30,20 @@ enum AdPlacement {
 }
 
 model Customer {
-  id            String    @id @default(cuid())
-  name          String
-  email         String    @unique
-  phone         String?
-  licenceNumber String?
-  passwordHash  String
-  memberSince   DateTime  @default(now())
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  bookings      Booking[]
-  inspections   InspectionSession[]
-  accidents     AccidentReport[]
-  procedures    ProcedureSubmission[]
+  id               String    @id @default(cuid())
+  name             String
+  email            String    @unique
+  phone            String?
+  licenceNumber    String?
+  passwordHash     String
+  stripeCustomerId String?   @unique
+  memberSince      DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  bookings         Booking[]
+  inspections      InspectionSession[]
+  accidents        AccidentReport[]
+  procedures       ProcedureSubmission[]
 }
 
 model AdminUser {
@@ -93,21 +94,22 @@ model Booking {
 }
 
 model InspectionSession {
-  id          String         @id @default(cuid())
-  type        InspectionType
-  customer    Customer?      @relation(fields: [customerId], references: [id])
-  customerId  String?
-  booking     Booking?       @relation(fields: [bookingId], references: [id])
-  bookingId   String?
-  registration String
-  bookingRef  String
-  vehicleModel String
-  colour      String?
-  year        String?
-  startedAt   DateTime
-  submittedAt DateTime?
-  media       Media[]
-  createdAt   DateTime       @default(now())
+  id                 String         @id @default(cuid())
+  type               InspectionType
+  customer           Customer?      @relation(fields: [customerId], references: [id])
+  customerId         String?
+  booking            Booking?       @relation(fields: [bookingId], references: [id])
+  bookingId          String?
+  registration       String
+  bookingRef         String
+  vehicleModel       String
+  colour             String?
+  year               String?
+  startedAt          DateTime
+  submittedAt        DateTime?
+  detailsConfirmedAt DateTime?
+  media              Media[]
+  createdAt          DateTime       @default(now())
 }
 
 model Media {

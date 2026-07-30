@@ -9,19 +9,22 @@ import { asyncHandler, authenticate, optionalAuthenticate } from '../middleware/
 
 export const inspectionsRouter = Router();
 
+const vehicleSchema = z.object({
+  bookingRef: z.string(),
+  registration: z.string(),
+  model: z.string(),
+  colour: z.string().optional(),
+  year: z.string().optional(),
+});
+
 const createSchema = z.object({
   id: z.string(),
   type: z.enum(['collection', 'return']),
-  vehicle: z.object({
-    bookingRef: z.string(),
-    registration: z.string(),
-    model: z.string(),
-    colour: z.string().optional(),
-    year: z.string().optional(),
-  }),
+  vehicle: vehicleSchema,
   customerId: z.string().optional(),
   startedAt: z.string(),
   submittedAt: z.string().optional(),
+  detailsConfirmedAt: z.string().optional().nullable(),
   brokerId: z.string().optional(),
   paymentIntentId: z.string().optional(),
   renterFirstName: z.string().optional(),
@@ -29,6 +32,25 @@ const createSchema = z.object({
   reservationRef: z.string().optional(),
   mediaCount: z.number().optional(),
 });
+
+function vehicleChanged(
+  existing: {
+    bookingRef: string;
+    registration: string;
+    vehicleModel: string;
+    colour: string | null;
+    year: string | null;
+  },
+  next: z.infer<typeof vehicleSchema>
+): boolean {
+  return (
+    existing.bookingRef !== next.bookingRef ||
+    existing.registration !== next.registration ||
+    existing.vehicleModel !== next.model ||
+    (existing.colour ?? '') !== (next.colour ?? '') ||
+    (existing.year ?? '') !== (next.year ?? '')
+  );
+}
 
 inspectionsRouter.post(
   '/',
@@ -39,6 +61,13 @@ inspectionsRouter.post(
     if (body.paymentIntentId) {
       const paid = await verifyPaymentIntent(body.paymentIntentId);
       if (!paid) return res.status(402).json({ error: 'Payment not completed' });
+    }
+
+    const existing = await prisma.inspectionSession.findUnique({ where: { id: body.id } });
+    if (existing?.detailsConfirmedAt && vehicleChanged(existing, body.vehicle)) {
+      return res.status(409).json({
+        error: 'Vehicle details are locked and cannot be changed after confirmation',
+      });
     }
 
     const session = await prisma.inspectionSession.upsert({
@@ -54,9 +83,24 @@ inspectionsRouter.post(
         year: body.vehicle.year,
         startedAt: new Date(body.startedAt),
         submittedAt: body.submittedAt ? new Date(body.submittedAt) : null,
+        detailsConfirmedAt: body.detailsConfirmedAt ? new Date(body.detailsConfirmedAt) : null,
       },
       update: {
-        submittedAt: body.submittedAt ? new Date(body.submittedAt) : null,
+        submittedAt: body.submittedAt ? new Date(body.submittedAt) : undefined,
+        ...(existing?.detailsConfirmedAt
+          ? {
+              detailsConfirmedAt: existing.detailsConfirmedAt,
+            }
+          : {
+              registration: body.vehicle.registration,
+              bookingRef: body.vehicle.bookingRef,
+              vehicleModel: body.vehicle.model,
+              colour: body.vehicle.colour,
+              year: body.vehicle.year,
+              detailsConfirmedAt: body.detailsConfirmedAt
+                ? new Date(body.detailsConfirmedAt)
+                : undefined,
+            }),
       },
     });
 
@@ -87,6 +131,58 @@ inspectionsRouter.post(
   })
 );
 
+inspectionsRouter.post(
+  '/:id/confirm-details',
+  optionalAuthenticate,
+  asyncHandler(async (req, res) => {
+    const body = z
+      .object({
+        vehicle: vehicleSchema,
+        type: z.enum(['collection', 'return']).optional(),
+        startedAt: z.string().optional(),
+      })
+      .parse(req.body);
+
+    const existing = await prisma.inspectionSession.findUnique({ where: { id: req.params.id } });
+    if (existing?.detailsConfirmedAt) {
+      if (vehicleChanged(existing, body.vehicle)) {
+        return res.status(409).json({ error: 'Vehicle details are locked and cannot be changed' });
+      }
+      return res.json(existing);
+    }
+
+    const now = new Date();
+    const session = existing
+      ? await prisma.inspectionSession.update({
+          where: { id: req.params.id },
+          data: {
+            registration: body.vehicle.registration,
+            bookingRef: body.vehicle.bookingRef,
+            vehicleModel: body.vehicle.model,
+            colour: body.vehicle.colour,
+            year: body.vehicle.year,
+            detailsConfirmedAt: now,
+          },
+        })
+      : await prisma.inspectionSession.create({
+          data: {
+            id: req.params.id,
+            type: body.type === 'return' ? 'RETURN' : 'COLLECTION',
+            customerId: req.user?.sub,
+            registration: body.vehicle.registration,
+            bookingRef: body.vehicle.bookingRef,
+            vehicleModel: body.vehicle.model,
+            colour: body.vehicle.colour,
+            year: body.vehicle.year,
+            startedAt: body.startedAt ? new Date(body.startedAt) : now,
+            detailsConfirmedAt: now,
+          },
+        });
+
+    res.json(session);
+  })
+);
+
 inspectionsRouter.use(authenticate);
 
 inspectionsRouter.get(
@@ -104,8 +200,8 @@ inspectionsRouter.get(
 inspectionsRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const session = await prisma.inspectionSession.findUnique({
-      where: { id: req.params.id },
+    const session = await prisma.inspectionSession.findFirst({
+      where: { id: req.params.id, customerId: req.user!.sub },
       include: { media: true },
     });
     if (!session) return res.status(404).json({ error: 'Not found' });
@@ -121,8 +217,14 @@ inspectionsRouter.post(
       .object({ collectionId: z.string(), returnId: z.string() })
       .parse(req.body);
     const [collection, ret] = await Promise.all([
-      prisma.inspectionSession.findUnique({ where: { id: collectionId }, include: { media: true } }),
-      prisma.inspectionSession.findUnique({ where: { id: returnId }, include: { media: true } }),
+      prisma.inspectionSession.findFirst({
+        where: { id: collectionId, customerId: req.user!.sub },
+        include: { media: true },
+      }),
+      prisma.inspectionSession.findFirst({
+        where: { id: returnId, customerId: req.user!.sub },
+        include: { media: true },
+      }),
     ]);
     res.json({
       status: 'no-change',
