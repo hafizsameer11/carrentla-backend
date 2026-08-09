@@ -36,5 +36,6 @@ export const env = {
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',
     submitAmountCents: Number(process.env.STRIPE_SUBMIT_AMOUNT_CENTS ?? 500),
     currency: process.env.STRIPE_CURRENCY ?? 'eur',
+    allowBypass: (process.env.ALLOW_PAYMENT_BYPASS ?? 'false') === 'true',
   },
 };

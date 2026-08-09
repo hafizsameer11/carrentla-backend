@@ -19,7 +19,9 @@ export async function verifyPaymentIntent(paymentIntentId: string): Promise<bool
     // Dev mode: allow submissions when Stripe is not configured
     return env.nodeEnv === 'development' || paymentIntentId.startsWith('dev_');
   }
-  if (paymentIntentId.startsWith('dev_')) return env.nodeEnv !== 'production';
+  if (paymentIntentId.startsWith('dev_')) {
+    return env.nodeEnv !== 'production' || env.stripe.allowBypass;
+  }
   const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
   return intent.status === 'succeeded';
 }
